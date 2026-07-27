@@ -13,15 +13,19 @@ jobs:
       - name: Checkout Repository
         uses: actions/checkout@v4
 
-      - name: Extract Project Zip
+      - name: Extract Project Zip safely
         run: |
-          ZIP_FILE=$(ls *.zip | head -n 1)
-          echo "Found zip: $ZIP_FILE"
-          unzip -q "$ZIP_FILE" -d extracted_project
-          shopt -s dotglob
-          mv extracted_project/*/* extracted_project/ 2>/dev/null || true
-          mv extracted_project/* .
-          rm -rf extracted_project "$ZIP_FILE"
+          # Zip ဖိုင်ကို Temp folder ထဲ ဖြည်မည်
+          mkdir /tmp/ext
+          unzip -q "*.zip" -d /tmp/ext
+          
+          # Folder Structure အဆင့်ဆင့် ဖြစ်နေပါက pubspec.yaml ရှိသော Folder ကို ရှာမည်
+          ROOT_DIR=$(find /tmp/ext -name "pubspec.yaml" -exec dirname {} \;)
+          echo "Found Flutter root at: $ROOT_DIR"
+          
+          # .github Folder မှအပ ကျန်သည့် project ဖိုင်များအားလုံးကို root သို့ ရွှေ့မည်
+          rsync -av --exclude='.github' "$ROOT_DIR/" .
+          rm -rf /tmp/ext *.zip
 
       - name: Set up Java 17
         uses: actions/setup-java@v4
@@ -34,13 +38,13 @@ jobs:
         with:
           channel: 'stable'
 
-      - name: Set minSdk Version
+      - name: Ensure Android Setup
         run: |
-          flutter create . --platforms=android --project-name kruger_vpn || true
-          if [ -f "android/app/build.gradle" ]; then
-            sed -i 's/minSdkVersion.*/minSdkVersion 21/' android/app/build.gradle || true
-            sed -i 's/minSdk = .*/minSdk = 21/' android/app/build.gradle || true
+          if [ ! -d "android" ]; then
+            flutter create . --platforms=android --project-name kruger_vpn
           fi
+          sed -i 's/minSdkVersion.*/minSdkVersion 21/' android/app/build.gradle || true
+          sed -i 's/minSdk = .*/minSdk = 21/' android/app/build.gradle || true
 
       - name: Get Dependencies
         run: flutter pub get
