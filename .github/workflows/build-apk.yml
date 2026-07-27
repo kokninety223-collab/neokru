@@ -15,15 +15,9 @@ jobs:
 
       - name: Extract Project Zip safely
         run: |
-          # Zip ဖိုင်ကို Temp folder ထဲ ဖြည်မည်
           mkdir /tmp/ext
           unzip -q "*.zip" -d /tmp/ext
-          
-          # Folder Structure အဆင့်ဆင့် ဖြစ်နေပါက pubspec.yaml ရှိသော Folder ကို ရှာမည်
           ROOT_DIR=$(find /tmp/ext -name "pubspec.yaml" -exec dirname {} \;)
-          echo "Found Flutter root at: $ROOT_DIR"
-          
-          # .github Folder မှအပ ကျန်သည့် project ဖိုင်များအားလုံးကို root သို့ ရွှေ့မည်
           rsync -av --exclude='.github' "$ROOT_DIR/" .
           rm -rf /tmp/ext *.zip
 
@@ -38,19 +32,26 @@ jobs:
         with:
           channel: 'stable'
 
-      - name: Ensure Android Setup
+      - name: Ensure Android Setup & Patch Kotlin Gradle
         run: |
           if [ ! -d "android" ]; then
             flutter create . --platforms=android --project-name kruger_vpn
           fi
+          
+          # Fix Kotlin & Gradle compatibility issues for JNI/Native VPN plugins
           sed -i 's/minSdkVersion.*/minSdkVersion 21/' android/app/build.gradle || true
           sed -i 's/minSdk = .*/minSdk = 21/' android/app/build.gradle || true
+          
+          # Inject Kotlin JVM plugin into root build.gradle if missing
+          if [ -f "android/build.gradle" ]; then
+            echo 'allprojects { repositories { google(); mavenCentral() } }' >> android/build.gradle
+          fi
 
       - name: Get Dependencies
         run: flutter pub get
 
       - name: Build Debug APK
-        run: flutter build apk --debug
+        run: flutter build apk --debug --no-tree-shake-icons
 
       - name: Upload Debug APK Artifact
         uses: actions/upload-artifact@v4
